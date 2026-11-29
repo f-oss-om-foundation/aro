@@ -31,9 +31,13 @@ module Aro
         "position": {"x": 0, "y": 0, "z": 0}
       }
 
-      DEFAULT_SPACE = []
+      DEFAULT_SPACE = {
+        perspecticus: [],
+        objecticus: [],
+        current_bounds: {"x": 1, "y": 1, "z": 1}
+      }
+
       attr_accessor :is_projecting
-      attr_accessor :cubicus_uuid
       attr_accessor :glyph_uuid
       attr_accessor :open_system_space
       attr_accessor :glyph_action_data
@@ -43,14 +47,14 @@ module Aro
       # a projector receives user input on behalf of the glyph
       # a projector modifies the attributes of a glyph in accordance with user input
 
-      def initialize(cubicus, glyph, glyph_action_data)
+      def initialize(glyph)
         self.glyph_action_data = {} # initialize
         self.open_system_space = {} # initialize
         self.is_projecting = false
-        self.cubicus_uuid = cubicus.uuid
         self.glyph_uuid = glyph.uuid
 
-        self.glyph_action_data = glyph_action_data.empty? ? Aro::Dom::Projector::DEFAULT_GLYPH : glyph_action_data
+        glyph_action_data = glyph.store.open_system_action_data
+        self.glyph_action_data = glyph_action_data.empty? ? Aro::Dom::Projector::DEFAULT_GLYPH.dup : glyph_action_data
 
         # get open_system_data
         open_system_item = Aro::Dom::Oss_OpenSystem.instance.get_menu_item
@@ -59,12 +63,29 @@ module Aro
           !open_system_data.kind_of?(Hash)
 
         # load projector with open_system_space
-        self.open_system_space = open_system_data["open_system_space"] || Aro::Dom::Projector::DEFAULT_SPACE
+        if open_system_data["open_system_space"].empty? ||
+          open_system_data["open_system_space"].all?{|k, v| v.empty?}
+
+          self.open_system_space = Aro::Dom::Projector::DEFAULT_SPACE.dup.stringify_keys
+          glyph.cubicus.menu_items.each{|menu_item|
+            item_data = menu_item.open_system_action_data
+            self.open_system_space[
+              menu_item.kind_of?(Aro::Dom::Objecticus) ? "objecticus" : "perspecticus"
+            ] << (item_data.nil? || item_data.empty?) ? Aro::Dom::Projector::DEFAULT_GLYPH.dup : item_data
+          }
+        else
+          self.open_system_space = open_system_data["open_system_space"]
+        end
+
       end
 
       def project!
         self.is_projecting = true
-
+        # 
+        # {
+        #   open_system_space: self.open_system_space,
+        #   projected_from_data: self.glyph_action_data
+        # }
         self.is_projecting = false
       end
 

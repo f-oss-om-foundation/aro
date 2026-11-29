@@ -66,4 +66,12 @@ class Aro::Dom::Glyph < Aro::Dom::MenuItem
 
     Aro::Dom::Ma_ain.navigate_to!(create_glyph_menu_item.menu)
   end
+
+  def cubicus
+    self.menu
+  end
+
+  def open_system_action_data
+    self.store.safe_get_key("action_data") || {}
+  end
 end

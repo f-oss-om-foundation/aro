@@ -167,6 +167,8 @@ module Aro
                   "# ignore entire '.oss_om/' directory!",
                   "#{Aro::Dom::Ma_ain::ARO_DIRECTORY.to_s}/*",
                   "#",
+                  "# ignore .env file",
+                  "*.env",
                   "#"
                 ].join("\n"))
                 f.write("\n")

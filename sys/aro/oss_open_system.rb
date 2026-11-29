@@ -19,6 +19,7 @@ module Aro
       attr_accessor :runtime_data
       attr_accessor :access_validated
       attr_accessor :f_dot_mutex
+      attr_accessor :current_projector
 
       EXEC_METHODS = [
         :start!
@@ -32,6 +33,7 @@ module Aro
         self.menu_item_uuid = nil
         self.runtime_data = Aro::Dom::Oss_OpenSystem::DEFAULT_RUNTIME.dup.stringify_keys
         self.f_dot_mutex = Mutex.new
+        self.current_projector = nil
       end
 
       def self.start!(menu_item_uuid = nil, action_data = {})
@@ -98,18 +100,15 @@ module Aro
       end
 
       def self.open_projector!(glyph)
-        cubicus_menu = glyph.menu
-        raise "invalid cubicus for glyph!: #{glyph}" if cubicus_menu.nil? ||
-          !cubicus_menu.kind_of?(Aro::Dom::Cubicus)
+        raise "invalid cubicus for glyph!: #{glyph}" if glyph.cubicus.nil? ||
+          !glyph.cubicus.kind_of?(Aro::Dom::Cubicus)
 
         action_data = glyph.store.safe_get_key("action_data") || {}
 
         raise "invalid action data! #{action_data}" unless action_data.kind_of?(Hash)
 
-        projector = Aro::Dom::Projector.new(cubicus_menu, glyph, action_data)
-        projector.project!
-
-        Aro::P.less(projector.inspect)
+        self.instance.current_projector = Aro::Dom::Projector.new(glyph)
+        self.instance.current_projector.project!
       end
 
     end

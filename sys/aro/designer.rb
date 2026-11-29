@@ -196,6 +196,11 @@ module Aro
           Aro::Dom::Ma_ain.toggle_run_mode
           return
         when :open_shell
+          if FDot::DISPLAY_MODES[:websockets] == FDot::Based::Interface.instance.display_mode
+            Aro::P.say("cannot open bash from FDot::DISPLAY_MODES[:websockets] display mode!")
+            Aro::P.say("bash must be run in FDot::DISPLAY_MODES[:terminal] display mode.")
+            return
+          end
           Aro::P.say("starting bash session for #{`whoami`.strip}")
           system(:bash.to_s)
         else

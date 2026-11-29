@@ -12,7 +12,7 @@
 # display (a regular browser tab can also be used)
 # for controls processing and rendering display to
 # the display (firefox docker container)
-# oss_om has three components within a project
+# oss_om has four components within a project
 # 1) display:
 #     a) a browser tab visiting the same url as the display docker container.
 #     b) the display docker container
@@ -21,15 +21,16 @@
 # 3) history:
 #     this is a gitea instance for oss_om encrypted storage
 #     note: this is not implemented yet
+# 4) editor:
+#     this is a linuxserver/code-server instance for local code editing
 #
-
 services:
   display:
     image: lscr.io/linuxserver/firefox:latest
     container_name: display
     environment:
-      - PUID=1000
-      - PGID=1000
+      - PUID=1000 # replace with host user id
+      - PGID=1000 # replace with host user group
       - TZ=Etc/UTC
       - FIREFOX_CLI=--kiosk http://host.docker.internal:8080/
       - SELKIES_UI_SHOW_SIDEBAR=false
@@ -39,7 +40,7 @@ services:
     volumes:
       - ./.oss_om/open_system/display:/config
     ports:
-      - "3001:3001"
+      - "3001:3001" # use this to access display
       - "3000:3000"
     shm_size: "1gb"
     restart: unless-stopped
@@ -57,3 +58,23 @@ services:
     ports:
       - "2997:3000"
       - "2222:22"
+  editor:
+    image: lscr.io/linuxserver/code-server:latest
+    container_name: editor
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/New_York
+      - PASSWORD=${EDITOR_PASSWORD-insecure_password}
+    volumes:
+      - ./.oss_om/open_system/editor:/config
+    ports:
+      # artificial intelligence tells me this keeps my editor web traffic local.
+      - "127.0.0.1:8443:8443"
+    networks:
+      - editor_network
+    restart: unless-stopped
+networks:
+  editor_network:
+    driver: bridge
+
