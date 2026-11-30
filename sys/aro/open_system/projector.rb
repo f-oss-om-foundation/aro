@@ -28,13 +28,14 @@ module Aro
 
       DEFAULT_GLYPH = {
         "direction": 0,
-        "position": {"x": 0, "y": 0, "z": 0}
+        "position": {"x": 0, "y": 0, "z": 0},
       }
 
       DEFAULT_SPACE = {
-        perspecticus: [],
-        objecticus: [],
-        current_bounds: {"x": 1, "y": 1, "z": 1}
+        "menu_uuid": nil,
+        "perspecticus": [],
+        "objecticus": [],
+        "current_bounds": {"x": 1, "y": 1, "z": 1}
       }
 
       attr_accessor :is_projecting
@@ -47,39 +48,86 @@ module Aro
       # a projector receives user input on behalf of the glyph
       # a projector modifies the attributes of a glyph in accordance with user input
 
+      def self.valid_open_system_space_data?(data = {})
+        default_space_keys = Aro::Dom::Projector::DEFAULT_SPACE.keys.map{|k| k.to_s}
+        !data.nil? &&
+        !data.empty? &&
+        data.kind_of?(Hash) &&
+        (default_space_keys & data.keys).count == default_space_keys.count
+      end
+
+      def self.valid_open_system_glyph_data?(data = {})
+        default_glyph_keys = Aro::Dom::Projector::DEFAULT_GLYPH.keys.map{|k| k.to_s}
+        !data.nil? &&
+        !data.empty? &&
+        data.kind_of?(Hash) &&
+        (default_glyph_keys & data.keys).count == default_glyph_keys.count
+      end
+
       def initialize(glyph)
         self.glyph_action_data = {} # initialize
         self.open_system_space = {} # initialize
         self.is_projecting = false
         self.glyph_uuid = glyph.uuid
 
-        glyph_action_data = glyph.store.open_system_action_data
-        self.glyph_action_data = glyph_action_data.empty? ? Aro::Dom::Projector::DEFAULT_GLYPH.dup : glyph_action_data
+        unless self.class.valid_open_system_glyph_data?(
+          glyph.open_system_action_data
+        )
+          glyph.aro_file.write!(
+            {
+              "action_data": Aro::Dom::Projector::DEFAULT_GLYPH.dup.deep_stringify_keys
+            }
+          )
 
-        # get open_system_data
-        open_system_item = Aro::Dom::Oss_OpenSystem.instance.get_menu_item
-        open_system_data = open_system_item.store.safe_get_key("action_data") || {}
-        raise "missing action data for #{open_system_item}!" if open_system_data.nil? ||
+          glyph.store.clear_cache!
+        end
+        
+        self.glyph_action_data = glyph.open_system_action_data
+
+        open_system_data = glyph.cubicus.open_system_action_data
+        raise "missing open_system_data!" if open_system_data.nil? ||
           !open_system_data.kind_of?(Hash)
 
         # load projector with open_system_space
-        if open_system_data["open_system_space"].empty? ||
-          open_system_data["open_system_space"].all?{|k, v| v.empty?}
-
-          self.open_system_space = Aro::Dom::Projector::DEFAULT_SPACE.dup.stringify_keys
+        unless self.class.valid_open_system_space_data?(open_system_data)
+          # set up default open_system_space
+          self.open_system_space = Aro::Dom::Projector::DEFAULT_SPACE.dup.deep_stringify_keys
+          self.open_system_space["menu_uuid"] = glyph.cubicus.uuid
+          # open_system_space contains references to each glyph in the cubicus within the
+          # cubicus action_data.
+          # each reference in cubicus action_data contains projector data for each glyph
+          # within the cubicus.
           glyph.cubicus.menu_items.each{|menu_item|
+            # get open_system_action_data
             item_data = menu_item.open_system_action_data
+            unless self.class.valid_open_system_glyph_data?(item_data)
+              # add new item to open space
+
+              menu_item.aro_file.write!({
+                "action_data": Aro::Dom::Projector::DEFAULT_GLYPH.dup.deep_stringify_keys
+              })
+            end
+
+            # only store the menu_item uuid references in open_system_space cubicus data
             self.open_system_space[
               menu_item.kind_of?(Aro::Dom::Objecticus) ? "objecticus" : "perspecticus"
-            ] << (item_data.nil? || item_data.empty?) ? Aro::Dom::Projector::DEFAULT_GLYPH.dup : item_data
+            ] << menu_item.uuid
           }
+          # this writes the cubicus open_system space action_data
+          glyph.cubicus.update_open_system_with!(self.open_system_space)
         else
-          self.open_system_space = open_system_data["open_system_space"]
+          self.open_system_space = open_system_data
         end
-
       end
 
       def project!
+        if FDot::DISPLAY_MODES[:terminal] == FDot::Based::Interface.instance.display_mode
+          Aro::P.say(self.class.name)
+          Aro::P.say("open_system_space cannot be run in FDot::DISPLAY_MODES[:terminal] display mode!")
+          Aro::P.say("this must be done in the FDot::DISPLAY_MODES[:websockets] display mode.")
+          return
+        end
+        Aro::P.say(__method__)
         self.is_projecting = true
         # 
         # {

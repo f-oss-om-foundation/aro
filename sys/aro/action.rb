@@ -108,7 +108,7 @@ module Aro
             end
 
             if data.keys.count > Aro::Mancy::O
-              method_call_params << data.dup.stringify_keys
+              method_call_params << data.stringify_keys
             end
 
             oss_om_const = params[:aro_class_name].constantize
@@ -121,7 +121,7 @@ module Aro
               oss_om_const.send(params[:aro_class_method])
             end
           rescue NoMethodError => e
-            puts Thread.main.backtrace
+            puts Thread.current.backtrace
             Aro::P.say("exec_oss_om error! #{e}")
           end
         end

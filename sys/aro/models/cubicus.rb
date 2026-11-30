@@ -36,4 +36,23 @@ class Aro::Dom::Cubicus < Aro::Dom::Menu
       )
     }
   end
+
+  def open_system_action_data
+    Aro::Dom::Oss_OpenSystem.instance.get_menu_item&.open_system_action_data
+  end
+
+  def update_open_system_with!(data = {})
+    # todo: validations here
+    # currently done in projector
+
+    raise "invalid open_system_data! data=(#{data})" unless Aro::Dom::Projector.valid_open_system_space_data?(data)
+    data["menu_uuid"] = self.uuid
+    write_open_system!(data)
+  end
+
+  private
+
+  def write_open_system!(data)
+    Aro::Dom::Oss_OpenSystem.instance.get_menu_item.aro_file.write!({"action_data": data || {}})
+  end
 end

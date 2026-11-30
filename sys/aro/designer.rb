@@ -49,6 +49,7 @@ module Aro
         end
 
         Aro::P.say("Aro::Dom::Ma_ain.open!")
+        Aro::P.say("loading aro gem v#{Aro::VERSION}...")
         Aro::Dom::Ma_ain.open!
         loop do
           selected_menu_item_uuid = Aro::P.default_select(

@@ -103,12 +103,14 @@ module Aro
         raise "invalid cubicus for glyph!: #{glyph}" if glyph.cubicus.nil? ||
           !glyph.cubicus.kind_of?(Aro::Dom::Cubicus)
 
-        action_data = glyph.store.safe_get_key("action_data") || {}
-
-        raise "invalid action data! #{action_data}" unless action_data.kind_of?(Hash)
-
-        self.instance.current_projector = Aro::Dom::Projector.new(glyph)
-        self.instance.current_projector.project!
+        begin
+          self.instance.current_projector = Aro::Dom::Projector.new(glyph)
+          self.instance.current_projector.project!
+        rescue StandardError => e
+          Aro::P.say(Thread.main.backtrace)
+          Aro::P.say("open_system projection error! #{e}")
+          raise e
+        end
       end
 
     end
