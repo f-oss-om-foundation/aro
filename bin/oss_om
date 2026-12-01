@@ -20,11 +20,23 @@ begin
     # start websocket thread
     FDot::Based::Processor.instance.f_dot_space_override_path = Aro::Mancy.root_dir
     FDot::Based::Cubicus.instance.start_ws_thread
+    Thread.new{
+      begin
+        Aro::Dom::Ma_ain.instance.reign!
+      rescue StandardError => e
+        FDot::Based::Cubicus.run_exit_cleanup!
+        puts "rescued in aro binary: #{e}"
+        puts "exiting..."
+        exit
+      ensure
+        FDot::Based::Cubicus.run_exit_cleanup!
+      end
+    }.join
+  else
+    Aro::Dom::Ma_ain.instance.reign!
   end
-
-  Aro::Dom::Ma_ain.instance.reign!
 rescue StandardError => e
-  puts "rescued in aro bin for #{e}"
+  puts "rescued in aro binary: #{e}"
   puts Thread.current.backtrace
   raise e
 end

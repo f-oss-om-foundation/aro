@@ -84,12 +84,13 @@ module Aro
         
         self.glyph_action_data = glyph.open_system_action_data
 
-        open_system_data = glyph.cubicus.open_system_action_data
-        raise "missing open_system_data!" if open_system_data.nil? ||
-          !open_system_data.kind_of?(Hash)
+        open_system_data = Aro::Dom::Oss_OpenSystem.instance.runtime_data["open_system_action_data"]
 
         # load projector with open_system_space
-        unless self.class.valid_open_system_space_data?(open_system_data)
+        if open_system_data.nil? ||
+          !open_system_data.kind_of?(Hash) ||
+          !self.class.valid_open_system_space_data?(open_system_data)
+          
           # set up default open_system_space
           self.open_system_space = Aro::Dom::Projector::DEFAULT_SPACE.dup.deep_stringify_keys
           self.open_system_space["menu_uuid"] = glyph.cubicus.uuid
@@ -114,7 +115,7 @@ module Aro
             ] << menu_item.uuid
           }
           # this writes the cubicus open_system space action_data
-          glyph.cubicus.update_open_system_with!(self.open_system_space)
+          Aro::Dom::Oss_OpenSystem.instance.update_runtime_open_system(self.open_system_space)
         else
           self.open_system_space = open_system_data
         end
@@ -129,11 +130,12 @@ module Aro
         end
         Aro::P.say(__method__)
         self.is_projecting = true
-        # 
-        # {
-        #   open_system_space: self.open_system_space,
-        #   projected_from_data: self.glyph_action_data
-        # }
+        FDot::Based::Cubicus.project_open_system(
+          {
+            open_system_space: self.open_system_space,
+            projected_from_data: self.glyph_action_data
+          }
+        )
         self.is_projecting = false
       end
 

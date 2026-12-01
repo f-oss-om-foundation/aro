@@ -26,7 +26,8 @@ module Aro
       ]
 
       DEFAULT_RUNTIME = {
-        f_dot_action_data: nil
+        f_dot_action_data: nil,
+        open_system_action_data: nil
       }
 
       def initialize
@@ -81,6 +82,18 @@ module Aro
           self.instance.runtime_data["f_dot_action_data"],
           true # one_move_mode
         )
+      end
+
+      def update_runtime_open_system(action_data)
+        if action_data.nil? ||
+          !action_data.kind_of?(Hash)
+
+          raise "invalid action data for #{action_data.inspect} in #{__method__}!"
+        end
+
+        self.runtime_data["open_system_action_data"] = action_data
+
+        self.write_runtime!
       end
 
       def update_runtime_f_dot(action_data)
