@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 =begin
-  
+
   version.rb
 
   aro version.
@@ -11,7 +11,7 @@
 =end
 
 module Aro
-  VERSION = :"0.3.0"
+  VERSION = :"0.3.1"
   RELEASE_NOTES = [
   ].join(" | ")
 end
