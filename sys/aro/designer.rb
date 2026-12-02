@@ -340,6 +340,7 @@ module Aro
         action_data = ensure_action_data_oss_om_type_exists!(action_data)
 
         return design_schema_for(chapter_menu_item) if action_data["oss_om_type"].to_s == :key_value_store.to_s
+        return design_json_schema_for(chapter_menu_item) if action_data["oss_om_type"].to_s == :json_store.to_s
 
         plugin_file_path = Aro::Dom::Plugins.choose_plugin
 
@@ -358,6 +359,123 @@ module Aro
         })
       end
 
+      def self.design_json_schema_for(chapter_menu_item)
+        action_data = chapter_menu_item.store.safe_get_key("action_data") || {}
+        raise "missing action data for #{chapter_menu_item.inspect}!" if action_data.nil? ||
+          !action_data.kind_of?(Hash)
+
+        action_data = ensure_action_data_oss_om_type_exists!(action_data)
+        return design_plugin_for(chapter_menu_item) if action_data["oss_om_type"].to_s == :plugin.to_s
+        return design_schema_for(chapter_menu_item) if action_data["oss_om_type"].to_s == :key_value_store.to_s
+        action_data_copy = action_data.dup
+        loop do
+          options = [
+            {name: :back, value: :back},
+            {name: "new_key(+)", value: :new_key}
+          ] + action_data_copy.keys.map{|k|
+            value_display = action_data_copy[k].to_s
+            value_display = value_display.length > 5 ? value_display[0..5] + "..." : value_display
+            {name: "#{k}(#{value_display})", value: k}
+          } + [
+            {name: :save, value: :save}
+          ]
+
+          selected_option = Aro::P.default_select(
+            I18n.t("open_menu.design_json_schema_for", localized_name: chapter_menu_item.localized_name),
+            options
+          )
+
+          case selected_option.to_sym
+          when :back
+            confirmed = true
+            if action_data_copy.any?{|k, v| action_data[k] != v} ||
+              (action_data_copy.keys & action_data.keys).count != action_data.keys.count
+              confirmed = get_new_value_from_user(
+                "unsaved changes exist. leave schema designer?",
+                "press enter to confirm ('n' to cancel):"
+              ).nil?
+            end
+            break if confirmed
+          when :save
+            action_data_copy[:oss_om_type.to_s] = action_data["oss_om_type"].to_s
+            chapter_menu_item.aro_file.write!({
+              action_data: action_data_copy
+            })
+            break
+          when :new_key
+            # create new key
+            new_key = get_new_value_from_user("enter new key: ")
+            next if new_key.nil?
+            new_key = new_key.strip.gsub(/[\n\W]/, "_")
+            if action_data_copy.keys.include?(new_key)
+              # confirm overwrite?
+              confirm_overwrite = get_new_value_from_user(
+                "key #{new_key} already exists.",
+                "press enter to confirm ('n' to cancel):"
+              )
+              unless confirm_overwrite.nil?
+                Aro::P.say("user cancelled")
+                next
+              end
+            end
+            
+            selected_data_type = Aro::P.default_select(
+              I18n.t("open_menu.design_json_schema_new_key", localized_name: new_key),
+              [{name: :cancel, value: :cancel}] + [
+                :boolean,
+                :number,
+                :string,
+                :hash,
+                :array
+              ].map{|k| {name: k, value: k}}
+            )
+
+            next if selected_data_type == :cancel
+
+            new_value = nil
+            case selected_data_type
+            when :boolean
+              new_value = true
+              new_value = Aro::P.default_select(
+                "new_value is set to #{new_value}",
+                [{name: :toggle, value: :toggle}, {name: :keep, value: :keep}]
+              ) == :keep
+            when :number
+              while !new_value.kind_of?(Numeric)
+                new_value = get_new_value_from_user(
+                  "enter new #{selected_data_type} value for #{selected_option}:",
+                )
+                if !new_value.kind_of?(Numeric)
+                  Aro::P.say("#{new_value} is invalid! expected numeric value.")
+                  new_value = nil
+                end
+              end
+            when :string
+              new_value = get_new_value_from_user(
+                "enter new #{selected_data_type} value for #{selected_option}:",
+              )
+            when :hash
+              new_value = {}
+            when :array
+              new_value = []
+            end
+            action_data_copy[new_key] = new_value
+            Aro::P.say("set #{new_key} to #{action_data_copy[new_key]}")
+          else
+            # todo:
+            # Aro::P.say("todo: edit selected key #{selected_option}")
+            # case action_data_copy[selected_option]&.class
+            # when TrueClass, FalseClass:
+            # when Numeric:
+            # when String:
+            # when Hash:
+            # when Array:
+            # end
+          end
+        end
+
+      end
+
       def self.design_schema_for(chapter_menu_item)
         action_data = chapter_menu_item.store.safe_get_key("action_data") || {}
         raise "missing action data for #{chapter_menu_item.inspect}!" if action_data.nil? ||
@@ -366,6 +484,7 @@ module Aro
         action_data = ensure_action_data_oss_om_type_exists!(action_data)
 
         return design_plugin_for(chapter_menu_item) if action_data["oss_om_type"].to_s == :plugin.to_s
+        return design_json_schema_for(chapter_menu_item) if action_data["oss_om_type"].to_s == :json_store.to_s
 
         action_data_copy = action_data.except(:oss_om_type.to_s).dup
         loop do
@@ -456,18 +575,14 @@ module Aro
           # ensure oss_om_type is set
           options = [
             {name: :key_value_store, value: :key_value_store},
-            {name: :plugin, value: :plugin}
+            {name: :plugin, value: :plugin},
+            {name: :json_store, value: :json_store}
           ]
 
-          selected_option = Aro::P.default_select(
+          data["oss_om_type"] = Aro::P.default_select(
             "select chapter schema oss_om_type: ",
             options
-          )
-
-          case selected_option.to_sym
-          when :key_value_store, :plugin
-            data["oss_om_type"] = selected_option.to_s
-          end
+          ).to_s
         end
 
         data

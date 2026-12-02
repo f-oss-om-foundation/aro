@@ -15,6 +15,8 @@ en:
     new_ivar_value_prompt: "enter new %{value_type} for %{def_key} (current is '%{current_value}'"
     edit_ivars_possible_values_select: "listing possible values for %{def_key}"
     design_schema_for: "designing schema for %{localized_name}"
+    design_json_schema_for: "designing json schema for %{localized_name}"
+    design_json_schema_new_key: "what type of data will %{localized_name} hold?"
     designer:
       create_menu: "enter display text for the new menu"
     imports:

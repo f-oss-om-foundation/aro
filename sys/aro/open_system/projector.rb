@@ -29,13 +29,14 @@ module Aro
       DEFAULT_GLYPH = {
         "direction": 0,
         "position": {"x": 0, "y": 0, "z": 0},
+        "oss_om_type": :json_store
       }
 
       DEFAULT_SPACE = {
-        "menu_uuid": nil,
         "perspecticus": [],
         "objecticus": [],
-        "current_bounds": {"x": 1, "y": 1, "z": 1}
+        "camera_position": {"x": 1, "y": 1, "z": 1},
+        "camera_rotation": {"x": 1, "y": 1, "z": 1},
       }
 
       attr_accessor :is_projecting
@@ -64,12 +65,15 @@ module Aro
         (default_glyph_keys & data.keys).count == default_glyph_keys.count
       end
 
-      def initialize(glyph)
+      def initialize(projected_from_glyph)
         self.glyph_action_data = {} # initialize
         self.open_system_space = {} # initialize
         self.is_projecting = false
-        self.glyph_uuid = glyph.uuid
+        self.glyph_uuid = projected_from_glyph.uuid
+        reload!
+      end
 
+      def reload!
         unless self.class.valid_open_system_glyph_data?(
           glyph.open_system_action_data
         )
@@ -81,8 +85,8 @@ module Aro
 
           glyph.store.clear_cache!
         end
-        
-        self.glyph_action_data = glyph.open_system_action_data
+
+        self.glyph_action_data = glyph.open_system_action_data.merge({uuid: glyph.uuid})
 
         open_system_data = Aro::Dom::Oss_OpenSystem.instance.runtime_data["open_system_action_data"]
 
@@ -90,35 +94,36 @@ module Aro
         if open_system_data.nil? ||
           !open_system_data.kind_of?(Hash) ||
           !self.class.valid_open_system_space_data?(open_system_data)
-          
+
           # set up default open_system_space
           self.open_system_space = Aro::Dom::Projector::DEFAULT_SPACE.dup.deep_stringify_keys
-          self.open_system_space["menu_uuid"] = glyph.cubicus.uuid
-          # open_system_space contains references to each glyph in the cubicus within the
-          # cubicus action_data.
-          # each reference in cubicus action_data contains projector data for each glyph
-          # within the cubicus.
-          glyph.cubicus.menu_items.each{|menu_item|
-            # get open_system_action_data
-            item_data = menu_item.open_system_action_data
-            unless self.class.valid_open_system_glyph_data?(item_data)
-              # add new item to open space
-
-              menu_item.aro_file.write!({
-                "action_data": Aro::Dom::Projector::DEFAULT_GLYPH.dup.deep_stringify_keys
-              })
-            end
-
-            # only store the menu_item uuid references in open_system_space cubicus data
-            self.open_system_space[
-              menu_item.kind_of?(Aro::Dom::Objecticus) ? "objecticus" : "perspecticus"
-            ] << menu_item.uuid
-          }
-          # this writes the cubicus open_system space action_data
-          Aro::Dom::Oss_OpenSystem.instance.update_runtime_open_system(self.open_system_space)
         else
           self.open_system_space = open_system_data
         end
+        self.open_system_space["perspecticus"] = []
+        self.open_system_space["objecticus"] = []
+        glyph.cubicus.menu_items.each{|menu_item|
+          # get open_system_action_data
+          item_data = menu_item.open_system_action_data
+          unless self.class.valid_open_system_glyph_data?(item_data)
+            # add new item to open space
+
+            menu_item.aro_file.write!({
+              "action_data": Aro::Dom::Projector::DEFAULT_GLYPH.dup.deep_stringify_keys
+            })
+          end
+
+          # only store the menu_item uuid references in open_system_space cubicus data
+          self.open_system_space[
+            menu_item.kind_of?(Aro::Dom::Objecticus) ? "objecticus" : "perspecticus"
+          ] << menu_item.open_system_action_data.merge(
+            {uuid: menu_item.uuid, localized_name: menu_item.localized_name}
+          );
+        }
+
+        # this writes the cubicus open_system space action_data
+        Aro::Dom::Oss_OpenSystem.instance.update_runtime_open_system(self.open_system_space)
+
       end
 
       def project!
@@ -128,19 +133,41 @@ module Aro
           Aro::P.say("this must be done in the FDot::DISPLAY_MODES[:websockets] display mode.")
           return
         end
-        Aro::P.say(__method__)
+        Aro::V.say(__method__)
         self.is_projecting = true
         FDot::Based::Cubicus.project_open_system(
           {
             open_system_space: self.open_system_space,
             projected_from_data: self.glyph_action_data
+          },
+          Proc.new{|projector_input|
+            raise "invalid position! #{projector_input["position"]}" unless projector_input["position"].kind_of?(Hash) &&
+              ["x", "y", "z"].all?{|k|
+                projector_input["position"].keys.include?(k) &&
+                !projector_input["position"][k].nil?
+              }
+            if projector_input["uuid"].nil?
+              Aro::Dom::Oss_OpenSystem.instance.current_projector.open_system_space["camera_position"] = projector_input["position"]
+              Aro::Dom::Oss_OpenSystem.instance.current_projector.open_system_space["camera_rotation"] = projector_input["rotation"]
+              Aro::Dom::Oss_OpenSystem.instance.update_runtime_open_system(
+                Aro::Dom::Oss_OpenSystem.instance.current_projector.open_system_space
+              )
+            else
+              raise "invalid projector_input!" unless projector_input["uuid"] == Aro::Dom::Oss_OpenSystem.instance.current_projector.glyph_uuid
+              d = Aro::Dom::Oss_OpenSystem.instance.current_projector.glyph.open_system_action_data
+              d["position"] = projector_input["position"]
+              Aro::Dom::Oss_OpenSystem.instance.current_projector.glyph.aro_file.write!({"action_data": d})
+            end
+            Aro::Dom::Oss_OpenSystem.instance.current_projector.reload!
+            Aro::Dom::Oss_OpenSystem.instance.current_projector.project!
           }
         )
+
         self.is_projecting = false
       end
 
       def glyph
-        Aro::Dom::Glyph.find_by(uuid: self.glyph_uuid)
+        @glyph ||= Aro::Dom::Glyph.find_by(uuid: self.glyph_uuid)
       end
 
       def direction_name
