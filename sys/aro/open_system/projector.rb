@@ -29,6 +29,7 @@ module Aro
       DEFAULT_GLYPH = {
         "direction": 0,
         "position": {"x": 0, "y": 0, "z": 0},
+        "rotation": {"x": 0, "y": 0, "z": 0},
         "oss_om_type": :json_store
       }
 
@@ -126,6 +127,20 @@ module Aro
 
       end
 
+      def validate_projector_input!(data)
+        ["position", "rotation"].each{|k|
+          # rotation data is optional
+          next if k.to_sym == :rotation && !data.keys.include?(k)
+
+          raise "#{data[k].class} #{data[k]} invalid #{k} data! #{data[k]}" unless data[k].kind_of?(Hash) &&
+            ["x", "y", "z"].all?{|vk|
+              data[k].keys.include?(vk) &&
+              !data[k][vk].nil? &&
+              data[k][vk].kind_of?(Numeric)
+            }
+        }
+      end
+
       def project!
         if FDot::DISPLAY_MODES[:terminal] == FDot::Based::Interface.instance.display_mode
           Aro::P.say(self.class.name)
@@ -141,21 +156,23 @@ module Aro
             projected_from_data: self.glyph_action_data
           },
           Proc.new{|projector_input|
-            raise "invalid position! #{projector_input["position"]}" unless projector_input["position"].kind_of?(Hash) &&
-              ["x", "y", "z"].all?{|k|
-                projector_input["position"].keys.include?(k) &&
-                !projector_input["position"][k].nil?
-              }
+            validate_projector_input!(projector_input)
+
             if projector_input["uuid"].nil?
+              # not used right now
+              # todo: evolve create_glyph menu item into open_system admin menu
+              # update open_system_space
               Aro::Dom::Oss_OpenSystem.instance.current_projector.open_system_space["camera_position"] = projector_input["position"]
               Aro::Dom::Oss_OpenSystem.instance.current_projector.open_system_space["camera_rotation"] = projector_input["rotation"]
               Aro::Dom::Oss_OpenSystem.instance.update_runtime_open_system(
                 Aro::Dom::Oss_OpenSystem.instance.current_projector.open_system_space
               )
             else
+              # update projected_from
               raise "invalid projector_input!" unless projector_input["uuid"] == Aro::Dom::Oss_OpenSystem.instance.current_projector.glyph_uuid
               d = Aro::Dom::Oss_OpenSystem.instance.current_projector.glyph.open_system_action_data
               d["position"] = projector_input["position"]
+              d["rotation"] = projector_input["rotation"] if projector_input.keys.include?("rotation")
               Aro::Dom::Oss_OpenSystem.instance.current_projector.glyph.aro_file.write!({"action_data": d})
             end
             Aro::Dom::Oss_OpenSystem.instance.current_projector.reload!
